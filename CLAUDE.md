@@ -52,7 +52,7 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 
 | File | Techniques covered | Last updated |
 |------|--------------------|--------------|
-| `SKILL_SSRF.md` | Basic SSRF, cloud metadata (AWS/GCP/Azure/DO/OCI/Alibaba), blind SSRF, 8 filter bypass categories, CIDR/Unicode/JAR/NETDOC vectors, Redis/ES/Jenkins/Spring RCE, Kubernetes pivot, Routing-based SSRF (Host header), HTTP/2 pseudo-header SSRF, CVE-2025-61882 (Oracle EBS SSRF→CRLF→XSLT RCE), AI agent SSRF via prompt injection, HasPrefix allowlist bypass, SNI proxy SSRF, CVE-2026-44578 (Next.js WebSocket SSRF), Lambda Runtime API SSRF (localhost:9001), Nginx off-by-slash proxy_pass traversal, Envoy sidecar admin API SSRF, HTTP request smuggling → backend SSRF, AWS IMDS IPv6 (fd00:ec2::254), GCP v1beta1 header bypass, dotted decimal overflow, axios CVE-2025-27152, Threat Model (33 entries), Bypass Matrix, High-Value Targets | 2026-06-01 |
+| `SKILL_SSRF.md` | Basic SSRF, cloud metadata (AWS/GCP/Azure/DO/OCI/Alibaba), blind SSRF, 8 filter bypass categories, CIDR/Unicode/JAR/NETDOC vectors, Redis/ES/Jenkins/Spring RCE, Kubernetes pivot, Routing-based SSRF (Host header), HTTP/2 pseudo-header SSRF, CVE-2025-61882 (Oracle EBS SSRF→CRLF→XSLT RCE), AI agent SSRF via prompt injection, HasPrefix allowlist bypass, SNI proxy SSRF, CVE-2026-44578 (Next.js WebSocket SSRF), Lambda Runtime API SSRF (localhost:9001), Nginx off-by-slash proxy_pass traversal, Envoy sidecar admin API SSRF, HTTP request smuggling → backend SSRF, AWS IMDS IPv6 (fd00:ec2::254), GCP v1beta1 header bypass, dotted decimal overflow, axios CVE-2025-27152, Chrome DevTools Protocol SSRF (port 9222), EKS Pod Identity Agent (169.254.170.23), HashiCorp Vault SSRF (port 8200), Argo CD metrics SSRF (port 8083), Jupyter Notebook SSRF→Python RCE (port 8888), SMB/UNC path SSRF→NTLMv2, Threat Model (39 entries), Bypass Matrix, High-Value Targets, Real-World Chains (11) | 2026-06-02 |
 | `SKILL_XSS.md` | Reflected/Stored/DOM-based XSS, CSP bypass (8 techniques), prototype pollution chains, WAF bypass (12 categories), mutation XSS, XSS to ATO (5 chains), postMessage XSS, mXSS, DOM clobbering, dangling markup, cookie sandwich (HttpOnly bypass), DOMPurify PP bypass (CVE-2024-45801), CSS nonce oracle + bfcache, PHP max_input_vars CSP bypass, full-width unicode, array method invocation, regex source reconstruction, null byte attribute injection, JSFuck obfuscation, Angular CSTI version matrix, DOM clobbering→CSP, Trusted Types bypass, Shadow DOM XSS, CSS expression()/-moz-binding, client-side path traversal XSS, SVG SMIL animation events, hidden input accesskey, iframe srcdoc XSS, email/tel RFC abuse, SVG xlink:href injection, VBScript protocol XSS, Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-01 |
 | `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 22+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter parameter injection), Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-02 |
 
@@ -108,6 +108,12 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 - GCP v1beta1 header bypass: `/computeMetadata/v1beta1/` requires no `Metadata-Flavor: Google` header; GET-only SSRF succeeds
 - Dotted decimal overflow: `425.510.425.510` = 169.254.169.254 via 256-modulo arithmetic in permissive parsers
 - axios CVE-2025-27152 baseURL bypass: absolute URL overrides `baseURL` in axios <1.8.2, auth headers forwarded to attacker host
+- Chrome DevTools Protocol SSRF (port 9222): headless Chrome exposes unauthenticated CDP API; `/json/new?URL` opens browser tab fetching any internal URL; JS execution in browser sandbox
+- AWS EKS Pod Identity Agent (169.254.170.23): third distinct AWS credential endpoint (GA Sep 2023); pod-level IAM creds via unauthenticated GET; absent from all existing SSRF blocklists
+- HashiCorp Vault SSRF (port 8200): unauthenticated `/v1/sys/health` confirms presence; VAULT_TOKEN from /proc/self/environ enables secret dump; AWS IAM auth method enables IMDS-creds→Vault-token escalation
+- Argo CD metrics SSRF (port 8083): universally unauthenticated Prometheus endpoint; argocd_app_info leaks all Git repo URLs and K8s cluster API addresses
+- Jupyter Notebook SSRF → Python RCE (port 8888): token auth disabled in Docker data science images; POST /api/kernels + WebSocket execute_request = unauthenticated Python RCE
+- SMB/UNC path SSRF → NTLMv2 hash capture: Windows OS resolves `\\attacker.com\share` at network layer before app validation; Responder captures NetNTLMv2 hash; NTLM relay to AD domain controller
 
 ### XSS
 - Reflected: HTML context, attribute context, JS string context, URL params
@@ -199,7 +205,7 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 
 ---
 
-## Threat model — current state (2026-05-30)
+## Threat model — current state (2026-06-02)
 
 **SSRF:** Cloud-native environments are the primary target. IMDSv1 is still found in
 legacy deployments. The real bounty is in container orchestration metadata (K8s API
@@ -217,6 +223,13 @@ Lambda Runtime API (localhost:9001) is the serverless SSRF target — distinct f
 standard filters. Nginx off-by-slash proxy_pass traversal is pervasive in microservice gateway configs.
 Envoy sidecar admin API (localhost:15000) in Istio meshes leaks mTLS keys enabling full identity siphon.
 HTTP request smuggling CL.TE/TE.CL desync provides backend SSRF that bypasses all front-end controls.
+NEW (2026-06-02): Chrome DevTools Protocol (port 9222) is the "inner SSRF" in headless browser services —
+the browser fetches internal URLs for you, bypassing all app-level SSRF filters. EKS Pod Identity Agent
+(169.254.170.23) is AWS's third credential endpoint — GA September 2023, absent from all blocklists.
+HashiCorp Vault (port 8200) + AWS IAM auth = circular escalation: IMDS creds → Vault token → all secrets.
+Argo CD metrics (port 8083) leaks full GitOps inventory unauthenticated. Jupyter Notebook (port 8888)
+= instant Python RCE in data science environments with token auth disabled. SMB/UNC path SSRF on Windows
+captures NTLMv2 hashes for AD lateral movement — under-tested on Windows/.NET targets.
 
 **XSS:** Trusted Types adoption is forcing attackers toward mutation XSS and
 `oncontentvisibilityautostatechange` via newer CSS properties. DOM-based XSS via
@@ -260,7 +273,7 @@ high-payout bug bounty findings since they affect every route uniformly.
 
 ## Next priorities
 
-1. **SKILL_SSRF.md** — ✓ Updated 2026-05-30: +5 techniques (CVE-2026-44578 Next.js WebSocket, Lambda Runtime API, Nginx off-by-slash, Envoy sidecar, HTTP smuggling CL.TE), +5 bypass matrix rows, +5 HVT rows, 29-item threat model (fixed numbering)
+1. **SKILL_SSRF.md** — ✓ Updated 2026-06-02: +6 techniques (Chrome DevTools Protocol port 9222, EKS Pod Identity Agent 169.254.170.23, HashiCorp Vault port 8200, Argo CD metrics port 8083, Jupyter Notebook port 8888, SMB/UNC NTLMv2), +6 bypass matrix rows, +6 HVT rows, 39-item threat model, 11 real-world chains
 2. **SKILL_XSS.md** — Add Trusted Types bypass (policy injection), Shadow DOM XSS (open shadow root injection), service worker injection for persistent XSS, XSS via CSS expression()/-moz-binding (legacy IE/Firefox)
 3. **SKILL_IDOR.md** — ✓ Updated 2026-05-28: +17 techniques total, 9 chains, Threat Model 18 entries, Bypass Matrix +17 rows, HVT +16 rows
 4. **NEW: SKILL_AUTH.md** — OAuth 2.0 attack surface (state param, redirect_uri, implicit flow token leak), JWT attacks (alg:none, jwks_uri SSRF, kid injection), SAML attacks, password reset flaws, session fixation
