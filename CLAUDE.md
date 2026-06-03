@@ -53,7 +53,7 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 | File | Techniques covered | Last updated |
 |------|--------------------|--------------|
 | `SKILL_SSRF.md` | Basic SSRF, cloud metadata (AWS/GCP/Azure/DO/OCI/Alibaba), blind SSRF, 8 filter bypass categories, CIDR/Unicode/JAR/NETDOC vectors, Redis/ES/Jenkins/Spring RCE, Kubernetes pivot, Routing-based SSRF (Host header), HTTP/2 pseudo-header SSRF, CVE-2025-61882 (Oracle EBS SSRF→CRLF→XSLT RCE), AI agent SSRF via prompt injection, HasPrefix allowlist bypass, SNI proxy SSRF, CVE-2026-44578 (Next.js WebSocket SSRF), Lambda Runtime API SSRF (localhost:9001), Nginx off-by-slash proxy_pass traversal, Envoy sidecar admin API SSRF, HTTP request smuggling → backend SSRF, AWS IMDS IPv6 (fd00:ec2::254), GCP v1beta1 header bypass, dotted decimal overflow, axios CVE-2025-27152, Threat Model (33 entries), Bypass Matrix, High-Value Targets | 2026-06-01 |
-| `SKILL_XSS.md` | Reflected/Stored/DOM-based XSS, CSP bypass (8 techniques), prototype pollution chains, WAF bypass (12 categories), mutation XSS, XSS to ATO (5 chains), postMessage XSS, mXSS, DOM clobbering, dangling markup, cookie sandwich (HttpOnly bypass), DOMPurify PP bypass (CVE-2024-45801), CSS nonce oracle + bfcache, PHP max_input_vars CSP bypass, full-width unicode, array method invocation, regex source reconstruction, null byte attribute injection, JSFuck obfuscation, Angular CSTI version matrix, DOM clobbering→CSP, Trusted Types bypass, Shadow DOM XSS, CSS expression()/-moz-binding, client-side path traversal XSS, SVG SMIL animation events, hidden input accesskey, iframe srcdoc XSS, email/tel RFC abuse, SVG xlink:href injection, VBScript protocol XSS, Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-01 |
+| `SKILL_XSS.md` | Reflected/Stored/DOM-based XSS, CSP bypass (8 techniques), prototype pollution chains, WAF bypass (12 categories), mutation XSS, XSS to ATO (5 chains), postMessage XSS, mXSS, DOM clobbering, dangling markup, cookie sandwich (HttpOnly bypass), DOMPurify PP bypass (CVE-2024-45801), DOMPurify DOM-flattening mXSS (CVE-2024-47875), CSS nonce oracle + bfcache, PHP max_input_vars CSP bypass, full-width unicode, array method invocation, regex source reconstruction, null byte attribute injection, JSFuck obfuscation, Angular CSTI version matrix, DOM clobbering→CSP, Trusted Types bypass, Shadow DOM XSS, CSS expression()/-moz-binding, client-side path traversal XSS, SVG SMIL animation events, hidden input accesskey, iframe srcdoc XSS, email/tel RFC abuse, SVG xlink:href injection, VBScript protocol XSS, Vue PP→XSS (CVE-2024-6783), Jinja2 xmlattr XSS (CVE-2024-22195), OWASP CRS multipart charset bypass (CVE-2026-21876), Import Map injection XSS, CRLF→response splitting→XSS, CSS :has() attribute exfiltration, Broadcast Channel cross-tab XSS escalation, Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-03 |
 | `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 22+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter parameter injection), Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-02 |
 
 ---
@@ -139,6 +139,14 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 - Email/tel RFC abuse: RFC822 quoted local-part and RFC3966 phone-context injection
 - SVG xlink:href injection: xlink:href="javascript:" bypasses href= WAF rules
 - VBScript protocol XSS: vbscript: URI on IE11/legacy enterprise targets
+- DOMPurify DOM-flattening mXSS (CVE-2024-47875): browser auto-flattens deeply nested DOM → restructured tree bypasses sanitizer; fixed in DOMPurify 3.1.1
+- Vue.js PP→XSS (CVE-2024-6783): Object.prototype.staticClass / staticStyle polluted via gadget → reflected in Vue :class/:style bindings
+- Jinja2 xmlattr filter XSS (CVE-2024-22195): space in dict key → second attribute injected unescaped; keys not escaped by xmlattr filter; fixed in Jinja2 3.1.3
+- OWASP CRS multipart charset bypass (CVE-2026-21876): UTF-7 XSS in first multipart part; last-part utf-8 decoy fools CRS rule 922110; CVSS 9.3; fixed in CRS 4.22.0
+- Import Map injection XSS: inject <script type="importmap"> before module scripts → redirect any ES import specifier to attacker URL; bypasses strict-dynamic CSP when importmap lacks nonce
+- CRLF injection → HTTP response splitting → XSS: CRLF in header-reflected parameter (Location, Set-Cookie) → inject new response body at target origin → same-origin XSS; bypasses body-only XSS filters
+- CSS :has() selector attribute exfiltration: conditional background-image requests using :has([attr^="X"]) leak any attribute value char-by-char; extends nonce oracle to CSRF tokens, data-* secrets, meta content; no JS required
+- Broadcast Channel cross-tab XSS escalation: low-value same-origin XSS → discover high-privilege page's named BroadcastChannel → broadcast XSS payload → privileged tab fires XSS in admin/payment context → critical ATO from P4 foothold
 
 ### IDOR
 - Sequential integer enumeration
@@ -228,6 +236,16 @@ attribute selector nonce oracle + bfcache is a novel technique for leaking CSP n
 without script execution. DOMPurify CVE-2024-45801 (prototype pollution depth bypass)
 affects all DOMPurify <2.5.4/<3.1.3 — widespread in production. JSFuck + array method
 invocation are the most reliable WAF bypass when keywords and parens are both filtered.
+NEW (2026-06-03): DOMPurify CVE-2024-47875 (browser DOM-flattening mXSS) is distinct from
+CVE-2024-45801 — deep nesting causes browser tree restructuring that bypasses sanitizer;
+affects DOMPurify ≤3.1.0. Vue.js CVE-2024-6783 (prototype pollution via staticClass/staticStyle)
+allows XSS in any Vue app with a PP gadget in its dependency tree. OWASP CRS CVE-2026-21876
+(CVSS 9.3) lets attackers bypass charset WAF rules using multipart first-part UTF-7 encoding —
+affects default paranoia level 1/2 deployments protecting most production sites. Import map
+injection is a new CSP-bypass vector for apps using ES modules — no nonce needed on importmap
+in most frameworks. CSS :has() exfiltration extends the nonce oracle to any DOM attribute (CSRF
+tokens, API keys) using pure CSS with no JS execution required. BroadcastChannel cross-tab
+escalation allows a P4-foothold XSS on any same-origin page to become a critical admin ATO.
 
 **IDOR:** API versioning is the dominant bypass — v1 has authorization checks, v0 or
 /api/internal/ does not. Mobile app APIs consistently lag behind web in access control.
@@ -261,7 +279,7 @@ high-payout bug bounty findings since they affect every route uniformly.
 ## Next priorities
 
 1. **SKILL_SSRF.md** — ✓ Updated 2026-05-30: +5 techniques (CVE-2026-44578 Next.js WebSocket, Lambda Runtime API, Nginx off-by-slash, Envoy sidecar, HTTP smuggling CL.TE), +5 bypass matrix rows, +5 HVT rows, 29-item threat model (fixed numbering)
-2. **SKILL_XSS.md** — Add Trusted Types bypass (policy injection), Shadow DOM XSS (open shadow root injection), service worker injection for persistent XSS, XSS via CSS expression()/-moz-binding (legacy IE/Firefox)
+2. **SKILL_XSS.md** — ✓ Updated 2026-06-03: +8 techniques (DOMPurify DOM-flattening mXSS CVE-2024-47875, Vue.js PP→XSS CVE-2024-6783, Jinja2 xmlattr XSS CVE-2024-22195, OWASP CRS charset bypass CVE-2026-21876, Import Map injection, CRLF→response splitting, CSS :has() exfil, BroadcastChannel cross-tab escalation), +8 bypass matrix rows, threat model updated
 3. **SKILL_IDOR.md** — ✓ Updated 2026-05-28: +17 techniques total, 9 chains, Threat Model 18 entries, Bypass Matrix +17 rows, HVT +16 rows
 4. **NEW: SKILL_AUTH.md** — OAuth 2.0 attack surface (state param, redirect_uri, implicit flow token leak), JWT attacks (alg:none, jwks_uri SSRF, kid injection), SAML attacks, password reset flaws, session fixation
 5. **NEW: SKILL_SQLI.md** — Modern SQLi (JSON operators, out-of-band exfil via DNS, WAF bypass via chunked encoding, second-order injection, polyglot payloads)
