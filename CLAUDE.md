@@ -38,6 +38,7 @@ nuclei-templates/
 | `auth-bypass/CVE-2025-29927-nextjs-middleware-auth-bypass.yaml` | CVE-2025-29927 | critical | auth-bypass | Next.js 12.x-15.x | 2026-05-26 |
 | `rce/CVE-2026-21858-n8n-form-webhook-rce.yaml` | CVE-2026-21858 | critical | rce | n8n 1.65.0–1.120.x | 2026-06-01 |
 | `rce/CVE-2025-53652-jenkins-git-parameter-rce.yaml` | CVE-2025-53652 | high | rce | Jenkins Git Parameter Plugin ≤439 | 2026-06-02 |
+| `rce/CVE-2026-42945-nginx-rewrite-heap-overflow.yaml` | CVE-2026-42945 | critical | rce | NGINX 0.6.27–1.30.0 / NGINX Plus R32–R36 | 2026-06-03 |
 
 ### Quick usage
 
@@ -52,9 +53,9 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 
 | File | Techniques covered | Last updated |
 |------|--------------------|--------------|
-| `SKILL_SSRF.md` | Basic SSRF, cloud metadata (AWS/GCP/Azure/DO/OCI/Alibaba), blind SSRF, 8 filter bypass categories, CIDR/Unicode/JAR/NETDOC vectors, Redis/ES/Jenkins/Spring RCE, Kubernetes pivot, Routing-based SSRF (Host header), HTTP/2 pseudo-header SSRF, CVE-2025-61882 (Oracle EBS SSRF→CRLF→XSLT RCE), AI agent SSRF via prompt injection, HasPrefix allowlist bypass, SNI proxy SSRF, CVE-2026-44578 (Next.js WebSocket SSRF), Lambda Runtime API SSRF (localhost:9001), Nginx off-by-slash proxy_pass traversal, Envoy sidecar admin API SSRF, HTTP request smuggling → backend SSRF, AWS IMDS IPv6 (fd00:ec2::254), GCP v1beta1 header bypass, dotted decimal overflow, axios CVE-2025-27152, Threat Model (33 entries), Bypass Matrix, High-Value Targets | 2026-06-01 |
+| `SKILL_SSRF.md` | Basic SSRF, cloud metadata (AWS/GCP/Azure/DO/OCI/Alibaba), blind SSRF, 8 filter bypass categories, CIDR/Unicode/JAR/NETDOC vectors, Redis/ES/Jenkins/Spring RCE, Kubernetes pivot, Routing-based SSRF (Host header), HTTP/2 pseudo-header SSRF, CVE-2025-61882 (Oracle EBS SSRF→CRLF→XSLT RCE), AI agent SSRF via prompt injection, HasPrefix allowlist bypass, SNI proxy SSRF, CVE-2026-44578 (Next.js WebSocket SSRF), Lambda Runtime API SSRF (localhost:9001), Nginx off-by-slash proxy_pass traversal, Envoy sidecar admin API SSRF, HTTP request smuggling → backend SSRF, AWS IMDS IPv6 (fd00:ec2::254), GCP v1beta1 header bypass, dotted decimal overflow, axios CVE-2025-27152, Chrome DevTools Protocol SSRF→RCE (port 9222), AWS EKS Pod Identity Agent (169.254.170.23), HashiCorp Vault SSRF (port 8200), Argo CD API SSRF (port 8083), Jupyter Notebook SSRF→Python RCE (port 8888), SMB/UNC SSRF→NTLMv2 (Windows), Threat Model (39 entries), Bypass Matrix, High-Value Targets | 2026-06-02 |
 | `SKILL_XSS.md` | Reflected/Stored/DOM-based XSS, CSP bypass (8 techniques), prototype pollution chains, WAF bypass (12 categories), mutation XSS, XSS to ATO (5 chains), postMessage XSS, mXSS, DOM clobbering, dangling markup, cookie sandwich (HttpOnly bypass), DOMPurify PP bypass (CVE-2024-45801), CSS nonce oracle + bfcache, PHP max_input_vars CSP bypass, full-width unicode, array method invocation, regex source reconstruction, null byte attribute injection, JSFuck obfuscation, Angular CSTI version matrix, DOM clobbering→CSP, Trusted Types bypass, Shadow DOM XSS, CSS expression()/-moz-binding, client-side path traversal XSS, SVG SMIL animation events, hidden input accesskey, iframe srcdoc XSS, email/tel RFC abuse, SVG xlink:href injection, VBScript protocol XSS, Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-01 |
-| `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 22+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter parameter injection), Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-02 |
+| `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 27+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter injection, audit log IDOR, file preview IDOR, FHIR patient compartment bypass, inbound email routing IDOR, cross-workspace bulk mutation IDOR), Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-03 |
 
 ---
 
@@ -108,6 +109,12 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 - GCP v1beta1 header bypass: `/computeMetadata/v1beta1/` requires no `Metadata-Flavor: Google` header; GET-only SSRF succeeds
 - Dotted decimal overflow: `425.510.425.510` = 169.254.169.254 via 256-modulo arithmetic in permissive parsers
 - axios CVE-2025-27152 baseURL bypass: absolute URL overrides `baseURL` in axios <1.8.2, auth headers forwarded to attacker host
+- Chrome DevTools Protocol SSRF → RCE: localhost:9222 exposes CDP; `GET /json/new?URL` fetches internal URL via Chrome's network stack + JS execution in browser sandbox
+- AWS EKS Pod Identity Agent SSRF: 169.254.170.23 — third AWS credential endpoint (distinct from EC2 IMDS and ECS); unauthenticated GET returns pod IAM creds
+- HashiCorp Vault API SSRF: localhost:8200; /v1/sys/health confirms presence; AWS IAM auth converts IMDS creds into Vault token; one request dumps all org secrets
+- Argo CD API Server SSRF: localhost:8080/8083; port 8083 universally unauthenticated Prometheus endpoint leaks all repo URLs and K8s cluster addresses
+- Jupyter Notebook SSRF → Python RCE: localhost:8888; POST /api/kernels + WebSocket execute_request = unauthenticated Python RCE in data science environments
+- SMB/UNC Path SSRF → NTLMv2: `\\attacker.com\share` resolved at OS layer before app validation; captures NetNTLMv2 hash for offline crack or NTLM relay → AD compromise
 
 ### XSS
 - Reflected: HTML context, attribute context, JS string context, URL params
@@ -183,6 +190,11 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 - X-HTTP-Method-Override bypass: method-level ACL bypass via X-HTTP-Method-Override/X-Method-Override/_method headers
 - GraphQL Federation subgraph entity bypass: _entities query resolves keys without ownership check on exposed subgraphs
 - Search/Filter parameter injection: filter[user_id]/org_id substitution for mass cross-user data disclosure
+- Audit log/activity event IDOR: actorId/documentId in audit endpoints; no ownership check (Outline GHSA-h9mv-vg9r-8c7c)
+- File preview/thumbnail IDOR: sequential fileId in thumbnail/preview endpoints; auth at upload but not at serve (Nextcloud CVE-2025-64011)
+- FHIR patient compartment bypass: patient-scoped token → all-patients PHI via missing compartment filter (OpenEMR CVE-2026-24487)
+- Inbound email header routing IDOR: Message-ID/References spoofing → messages routed to wrong thread/tenant (Cloudflare Agents SDK CVE-2026-1664)
+- Cross-workspace bulk mutation IDOR: unfiltered id__in= query param allows cross-tenant object mutation (Plane CVE-2026-39374)
 
 ---
 
