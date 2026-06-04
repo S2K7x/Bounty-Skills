@@ -60,6 +60,7 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 | CVE-2026-21858-n8n-form-webhook-rce | CVE-2026-21858 | critical | rce | n8n 1.65.0–1.120.x | 2026-06-01 |
 | CVE-2026-27876-grafana-sql-rce | CVE-2026-27876 | critical | rce | Grafana 11.6.0–12.4.1 | 2026-06-02 |
 | CVE-2026-42945-nginx-rewrite-heap-overflow | CVE-2026-42945 | critical | rce | NGINX 0.6.27–1.30.0 / Plus R32–R36 | 2026-06-03 |
+| CVE-2026-9082-drupal-pgsql-sqli | CVE-2026-9082 | critical | sqli | Drupal Core JSON:API + PostgreSQL | 2026-06-04 |
 
 ---
 
