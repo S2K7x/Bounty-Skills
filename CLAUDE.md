@@ -54,7 +54,7 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 |------|--------------------|--------------|
 | `SKILL_SSRF.md` | Basic SSRF, cloud metadata (AWS/GCP/Azure/DO/OCI/Alibaba), blind SSRF, 8 filter bypass categories, CIDR/Unicode/JAR/NETDOC vectors, Redis/ES/Jenkins/Spring RCE, Kubernetes pivot, Routing-based SSRF (Host header), HTTP/2 pseudo-header SSRF, CVE-2025-61882 (Oracle EBS SSRF→CRLF→XSLT RCE), AI agent SSRF via prompt injection, HasPrefix allowlist bypass, SNI proxy SSRF, CVE-2026-44578 (Next.js WebSocket SSRF), Lambda Runtime API SSRF (localhost:9001), Nginx off-by-slash proxy_pass traversal, Envoy sidecar admin API SSRF, HTTP request smuggling → backend SSRF, AWS IMDS IPv6 (fd00:ec2::254), GCP v1beta1 header bypass, dotted decimal overflow, axios CVE-2025-27152, Threat Model (33 entries), Bypass Matrix, High-Value Targets | 2026-06-01 |
 | `SKILL_XSS.md` | Reflected/Stored/DOM-based XSS, CSP bypass (8 techniques), prototype pollution chains, WAF bypass (12 categories), mutation XSS, XSS to ATO (5 chains), postMessage XSS, mXSS, DOM clobbering, dangling markup, cookie sandwich (HttpOnly bypass), DOMPurify PP bypass (CVE-2024-45801), CSS nonce oracle + bfcache, PHP max_input_vars CSP bypass, full-width unicode, array method invocation, regex source reconstruction, null byte attribute injection, JSFuck obfuscation, Angular CSTI version matrix, DOM clobbering→CSP, Trusted Types bypass, Shadow DOM XSS, CSS expression()/-moz-binding, client-side path traversal XSS, SVG SMIL animation events, hidden input accesskey, iframe srcdoc XSS, email/tel RFC abuse, SVG xlink:href injection, VBScript protocol XSS, Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-01 |
-| `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 32+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter parameter injection, SCIM v2 IDOR, CI/CD artifact IDOR, Terraform state IDOR, OAuth token introspection IDOR, FIDO2/WebAuthn credential IDOR, feature flag override IDOR, GraphQL APQ hash IDOR), Threat Model (32 entries), Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-04 |
+| `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 38+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter parameter injection, SCIM v2 IDOR, CI/CD artifact IDOR, Terraform state IDOR, OAuth token introspection IDOR, FIDO2/WebAuthn credential IDOR, feature flag override IDOR, GraphQL APQ hash IDOR, SCIM externalId collision CVE-2025-41115, ArgoCD CVE suite, Kyverno CVE-2026-22039, Terraform Enterprise write CVE-2025-13432, Android SDK intent IDOR, ESO CVE-2025-55196), Threat Model (38 entries), Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-04 |
 
 ---
 
@@ -190,6 +190,12 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 - FIDO2/WebAuthn credential management IDOR: /api/users/{id}/credentials/{credId}; delete victim passkey (force SMS fallback) or register attacker authenticator → persistent ATO survives password reset
 - Feature flag user-override API IDOR: LaunchDarkly/Unleash /api/v2/users/{key}/flags/{flag}; SDK keys in client JS; enable premium features for self or disable security features for victims
 - GraphQL APQ hash substitution IDOR: SHA-256 hash of privileged query extracted from JS bundle; sent with low-privilege token; server executes cached admin query without re-auth
+- SCIM externalId→internalUID collision: CVE-2025-41115 (Grafana CVSS 10.0); externalId="1" maps to uid=1 (admin); vertical takeover via SCIM provisioning
+- ArgoCD credential disclosure suite: CVE-2025-55190 (CVSS 10.0) project/detailed plaintext repo creds; CVE-2026-42880 (CVSS 9.6) ServerSideDiff K8s Secret extraction; CVE-2026-6388 (CVSS 9.1) Image Updater cross-namespace supply chain
+- Kyverno admission controller ServiceAccount IDOR: CVE-2026-22039 (CVSS 10.0); annotation variable injection into apiCall.urlPath; cluster-admin SA executes; secrets exfiltrated in denial messages
+- Terraform Enterprise state version write IDOR: CVE-2025-13432; lock/unlock permission → write state versions → inject malicious state → auto-apply triggers infrastructure change
+- Android SDK exported activity intent redirection: EngageLab MTCommonActivity in merged manifest; any app sends intent with n_intent_uri → persistent URI grant to victim's private storage; 30M+ installs
+- External Secrets Operator cross-namespace IDOR: CVE-2025-55196; PushSecret label selector triggers unscoped cluster List(); all matching secrets from all namespaces sent to attacker's store
 
 ---
 
@@ -258,11 +264,20 @@ numeric IDs with no ownership check — McHire exposed 64M McDonald's records th
 Cursor-based pagination tokens encode user scope and are trusted without re-validation.
 NEW (2026-06-04): SCIM v2 provisioning endpoints are a critical enterprise attack surface —
 any SCIM token can enumerate and deprovision users across all tenants on shared SCIM servers;
-the Bulk endpoint enables mass account lockout. CI/CD pipeline artifact APIs use sequential
-numeric IDs with no project-level ownership — another org's build artifacts regularly contain
-embedded AWS credentials, database passwords, and private keys. Terraform Cloud state files
-are the highest-value single IDOR target: one API call returns a complete inventory of
-infrastructure secrets for the entire workspace. OAuth token introspection IDOR reveals
+the Bulk endpoint enables mass account lockout. CVE-2025-41115 (Grafana, CVSS 10.0) shows
+SCIM can directly escalate to admin via externalId→uid collision. CI/CD pipeline artifact
+APIs use sequential numeric IDs with no project-level ownership — another org's build
+artifacts regularly contain embedded AWS credentials, database passwords, and private keys.
+Terraform Cloud state files are the highest-value single IDOR target: one API call returns
+a complete inventory of infrastructure secrets for the entire workspace; CVE-2025-13432
+additionally allows writing malicious state with only plan-only permissions. ArgoCD produced
+three separate CVSS 9+ CVEs: CVE-2025-55190 (plaintext repo credentials), CVE-2026-42880
+(Kubernetes Secret plaintext values), CVE-2026-6388 (cross-tenant image injection). Kyverno
+CVE-2026-22039 (CVSS 10.0) demonstrates that Kubernetes admission controllers are IDOR
+amplifiers — namespaced users can pivot to cluster-wide secret access via variable injection
+into cluster-admin API calls. Android notification SDKs silently inject exported activities
+into merged manifests, enabling any installed app to gain persistent URI grants to victim
+app private storage (EngageLab, 30M+ installs). OAuth token introspection IDOR reveals
 identity claims from any active user session. FIDO2 credential management IDOR enables
 both passkey sabotage and persistent authenticator registration that survives password resets.
 Feature flag SDK keys are routinely embedded in client-side JS — any user can enable
@@ -281,7 +296,7 @@ high-payout bug bounty findings since they affect every route uniformly.
 
 1. **SKILL_SSRF.md** — ✓ Updated 2026-05-30: +5 techniques (CVE-2026-44578 Next.js WebSocket, Lambda Runtime API, Nginx off-by-slash, Envoy sidecar, HTTP smuggling CL.TE), +5 bypass matrix rows, +5 HVT rows, 29-item threat model (fixed numbering)
 2. **SKILL_XSS.md** — Add Trusted Types bypass (policy injection), Shadow DOM XSS (open shadow root injection), service worker injection for persistent XSS, XSS via CSS expression()/-moz-binding (legacy IE/Firefox)
-3. **SKILL_IDOR.md** — ✓ Updated 2026-06-04: +7 techniques (SCIM v2, CI/CD artifacts, Terraform state, OAuth introspection, FIDO2/WebAuthn, feature flags, GraphQL APQ), Threat Model 32 entries, Bypass Matrix +8 rows, HVT +8 rows
+3. **SKILL_IDOR.md** — ✓ Updated 2026-06-04: +15 techniques (SCIM v2, CI/CD artifacts, Terraform state, OAuth introspection, FIDO2/WebAuthn, feature flags, GraphQL APQ, SCIM externalId collision CVE-2025-41115, ArgoCD CVE suite ×3, Kyverno CVE-2026-22039, Terraform Enterprise write, Android SDK intent, ESO CVE-2025-55196), Threat Model 38 entries, Bypass Matrix +16 rows, HVT +16 rows
 4. **NEW: SKILL_AUTH.md** — OAuth 2.0 attack surface (state param, redirect_uri, implicit flow token leak), JWT attacks (alg:none, jwks_uri SSRF, kid injection), SAML attacks, password reset flaws, session fixation
 5. **NEW: SKILL_SQLI.md** — Modern SQLi (JSON operators, out-of-band exfil via DNS, WAF bypass via chunked encoding, second-order injection, polyglot payloads)
 6. **nuclei-templates/** — ✓ CVE-2025-29927 (Next.js auth bypass) added 2026-05-26.
