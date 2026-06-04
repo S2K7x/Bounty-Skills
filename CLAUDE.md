@@ -54,7 +54,7 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 |------|--------------------|--------------|
 | `SKILL_SSRF.md` | Basic SSRF, cloud metadata (AWS/GCP/Azure/DO/OCI/Alibaba), blind SSRF, 8 filter bypass categories, CIDR/Unicode/JAR/NETDOC vectors, Redis/ES/Jenkins/Spring RCE, Kubernetes pivot, Routing-based SSRF (Host header), HTTP/2 pseudo-header SSRF, CVE-2025-61882 (Oracle EBS SSRF→CRLF→XSLT RCE), AI agent SSRF via prompt injection, HasPrefix allowlist bypass, SNI proxy SSRF, CVE-2026-44578 (Next.js WebSocket SSRF), Lambda Runtime API SSRF (localhost:9001), Nginx off-by-slash proxy_pass traversal, Envoy sidecar admin API SSRF, HTTP request smuggling → backend SSRF, AWS IMDS IPv6 (fd00:ec2::254), GCP v1beta1 header bypass, dotted decimal overflow, axios CVE-2025-27152, Threat Model (33 entries), Bypass Matrix, High-Value Targets | 2026-06-01 |
 | `SKILL_XSS.md` | Reflected/Stored/DOM-based XSS, CSP bypass (8 techniques), prototype pollution chains, WAF bypass (12 categories), mutation XSS, XSS to ATO (5 chains), postMessage XSS, mXSS, DOM clobbering, dangling markup, cookie sandwich (HttpOnly bypass), DOMPurify PP bypass (CVE-2024-45801), CSS nonce oracle + bfcache, PHP max_input_vars CSP bypass, full-width unicode, array method invocation, regex source reconstruction, null byte attribute injection, JSFuck obfuscation, Angular CSTI version matrix, DOM clobbering→CSP, Trusted Types bypass, Shadow DOM XSS, CSS expression()/-moz-binding, client-side path traversal XSS, SVG SMIL animation events, hidden input accesskey, iframe srcdoc XSS, email/tel RFC abuse, SVG xlink:href injection, VBScript protocol XSS, Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-01 |
-| `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 22+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter parameter injection), Threat Model, Bypass Matrix, High-Value Targets, Real-World Chains | 2026-06-02 |
+| `SKILL_IDOR.md` | ID patterns (5 types), horizontal/vertical escalation, mass assignment (3 frameworks), REST/GraphQL/WebSocket IDOR, 24+ technique additions (wildcard injection, content-type switching, array wrapping, file extension appending, param name substitution, WebSocket IDOR, GraphQL subscription IDOR, pre-signed URL IDOR, graphql-ws hidden ops IDOR, unauthenticated GraphQL IDOR, scheduled recurring job IDOR, hex ID bypass, timestamp enumeration, MongoDB ObjectID, blind IDOR, soft-delete IDOR, share link IDOR, Next.js CVE-2025-29927, AI chatbot API IDOR, cursor token IDOR, gRPC/Protobuf IDOR, SSE IDOR, X-HTTP-Method-Override bypass, GraphQL Federation IDOR, search/filter parameter injection, RAG knowledge base collection IDOR (GHSA-4g37-7p2c-38r9), SCIM provisioning API IDOR (Keycloak #46658)), Threat Model (27 entries), Bypass Matrix, High-Value Targets, Real-World Chains (12) | 2026-06-04 |
 
 ---
 
@@ -183,6 +183,8 @@ nuclei -t nuclei-templates/ -l targets.txt -severity critical,high -o results.tx
 - X-HTTP-Method-Override bypass: method-level ACL bypass via X-HTTP-Method-Override/X-Method-Override/_method headers
 - GraphQL Federation subgraph entity bypass: _entities query resolves keys without ownership check on exposed subgraphs
 - Search/Filter parameter injection: filter[user_id]/org_id substitution for mass cross-user data disclosure
+- RAG knowledge base collection IDOR: collection_name UUID bypasses prefix-only validation in retrieval/processing endpoints; read + write (RAG poisoning) (GHSA-4g37-7p2c-38r9 Open-WebUI, CVE-2025-63387 Dify)
+- SCIM provisioning API IDOR: URL/body split-trust on PUT (URL path validated, body id used for DB op); unauthenticated SCIM; PATCH group membership escalation (Keycloak issue #46658)
 
 ---
 
@@ -249,6 +251,12 @@ API. Share link endpoints universally check auth but not ownership. CVE-2025-299
 for-all via one header. AI chatbot backends (Paradox, Intercom, Drift) expose sequential
 numeric IDs with no ownership check — McHire exposed 64M McDonald's records this way.
 Cursor-based pagination tokens encode user scope and are trusted without re-validation.
+NEW (2026-06-04): RAG knowledge base IDOR is an emerging critical class on AI/LLM platforms
+(Open-WebUI, Dify, Flowise, AnythingLLM). Validation checks ID prefixes but not ownership for
+raw UUID knowledge bases — both read (extract private docs) and write (RAG poisoning, persists
+across sessions). SCIM provisioning endpoints are present on every major SaaS/IdP but almost
+never tested: URL/body split-trust on PUT, unauthenticated SCIM endpoints, and PATCH group
+membership escalation all grant cross-tenant identity control and downstream SSO access.
 
 **Auth Bypass (new):** Next.js middleware-based authentication is trivially bypassed via
 the x-middleware-subrequest internal header (CVE-2025-29927, CVSS 9.1, EPSS 92%). Any
@@ -262,7 +270,7 @@ high-payout bug bounty findings since they affect every route uniformly.
 
 1. **SKILL_SSRF.md** — ✓ Updated 2026-05-30: +5 techniques (CVE-2026-44578 Next.js WebSocket, Lambda Runtime API, Nginx off-by-slash, Envoy sidecar, HTTP smuggling CL.TE), +5 bypass matrix rows, +5 HVT rows, 29-item threat model (fixed numbering)
 2. **SKILL_XSS.md** — Add Trusted Types bypass (policy injection), Shadow DOM XSS (open shadow root injection), service worker injection for persistent XSS, XSS via CSS expression()/-moz-binding (legacy IE/Firefox)
-3. **SKILL_IDOR.md** — ✓ Updated 2026-05-28: +17 techniques total, 9 chains, Threat Model 18 entries, Bypass Matrix +17 rows, HVT +16 rows
+3. **SKILL_IDOR.md** — ✓ Updated 2026-06-04: +2 new techniques (RAG KB collection IDOR, SCIM provisioning API IDOR), +1 chain (Chain 12: RAG poisoning), Threat Model 27 entries, Bypass Matrix +3 rows, HVT +2 rows
 4. **NEW: SKILL_AUTH.md** — OAuth 2.0 attack surface (state param, redirect_uri, implicit flow token leak), JWT attacks (alg:none, jwks_uri SSRF, kid injection), SAML attacks, password reset flaws, session fixation
 5. **NEW: SKILL_SQLI.md** — Modern SQLi (JSON operators, out-of-band exfil via DNS, WAF bypass via chunked encoding, second-order injection, polyglot payloads)
 6. **nuclei-templates/** — ✓ CVE-2025-29927 (Next.js auth bypass) added 2026-05-26.
